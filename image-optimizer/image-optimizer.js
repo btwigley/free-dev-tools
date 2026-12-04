@@ -146,6 +146,31 @@
         });
     }
 
+    function assignOutputNames(images) {
+        var successful = images.filter(function (img) { return img.success; });
+        var taken = new Set(successful.map(function (img) { return img.outputName; }));
+        var nextSuffix = new Map();
+        successful.forEach(function (img) {
+            var original = img.outputName;
+            var suffix = nextSuffix.get(original);
+            if (suffix === undefined) {
+                nextSuffix.set(original, 2);
+                return;
+            }
+            var dot = original.lastIndexOf('.');
+            var base = dot === -1 ? original : original.substring(0, dot);
+            var ext = dot === -1 ? '' : original.substring(dot);
+            var name;
+            do {
+                name = base + ' (' + suffix + ')' + ext;
+                suffix++;
+            } while (taken.has(name));
+            nextSuffix.set(original, suffix);
+            taken.add(name);
+            img.outputName = name;
+        });
+    }
+
     async function processFiles(fileList) {
         var imageFiles = [];
         for (var i = 0; i < fileList.length; i++) {
@@ -180,6 +205,7 @@
             runResults.push(result);
         }
 
+        assignOutputNames(runResults);
         optimizedImages.forEach(revokePreview);
         optimizedImages = runResults;
         processingEl.classList.remove('visible');
@@ -288,18 +314,8 @@
     window.ioDownloadAll = async function () {
         if (typeof JSZip === 'undefined') { showError('JSZip library not loaded. Please refresh the page.'); return; }
         var zip = new JSZip();
-        var nameCount = {};
         optimizedImages.forEach(function (img) {
-            if (!img.success) return;
-            var name = img.outputName;
-            if (nameCount[name]) {
-                nameCount[name]++;
-                var dot = name.lastIndexOf('.');
-                var base = dot === -1 ? name : name.substring(0, dot);
-                var ext = dot === -1 ? '' : name.substring(dot);
-                name = base + ' (' + nameCount[name] + ')' + ext;
-            } else { nameCount[name] = 1; }
-            zip.file(name, img.blob);
+            if (img.success) zip.file(img.outputName, img.blob);
         });
         var blob = await zip.generateAsync({ type: 'blob' });
         var url = URL.createObjectURL(blob);
