@@ -5,6 +5,8 @@
     let currentPasteType = 'css';
     let pasteRun = 0;
     let pasteResult = null;
+    let fileResultsGeneration = 0;
+    let pendingFileRuns = 0;
 
     const dropzone       = document.getElementById('dropzone');
     const fileInput      = document.getElementById('file-input');
@@ -102,6 +104,8 @@
         if (validFiles.length === 0) return;
 
         const opts = getOptions();
+        const generation = fileResultsGeneration;
+        pendingFileRuns++;
         processing.classList.add('visible');
         results.classList.remove('visible');
 
@@ -112,6 +116,7 @@
                 try {
                     content = await file.text();
                 } catch (e) {
+                    if (generation !== fileResultsGeneration) return;
                     // One unreadable file (moved, deleted, permission) fails alone; the rest still run.
                     minifiedFiles.push({
                         name: file.name, type: ext, original: '', minified: null,
@@ -119,7 +124,9 @@
                     });
                     continue;
                 }
+                if (generation !== fileResultsGeneration) return;
                 const result = await minifyContent(content, ext, opts);
+                if (generation !== fileResultsGeneration) return;
                 if (result.success) {
                     minifiedFiles.push({
                         name: file.name, outName: uniqueOutName(minName(file.name)), type: ext, original: content, minified: result.code,
@@ -133,8 +140,11 @@
                 }
             }
         } finally {
-            processing.classList.remove('visible');
-            renderResults();
+            if (generation === fileResultsGeneration) {
+                pendingFileRuns--;
+                processing.classList.toggle('visible', pendingFileRuns > 0);
+                renderResults();
+            }
         }
     }
 
@@ -233,6 +243,9 @@
     };
 
     window.clearResults = function () {
+        fileResultsGeneration++;
+        pendingFileRuns = 0;
+        processing.classList.remove('visible');
         minifiedFiles = [];
         resultsBody.innerHTML = '';
         results.classList.remove('visible');
