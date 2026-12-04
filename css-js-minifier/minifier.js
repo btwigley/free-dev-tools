@@ -3,6 +3,8 @@
 
     let minifiedFiles = [];
     let currentPasteType = 'css';
+    let pasteRun = 0;
+    let pasteResult = null;
 
     const dropzone       = document.getElementById('dropzone');
     const fileInput      = document.getElementById('file-input');
@@ -51,10 +53,9 @@
         };
     }
 
-    function minifyCSS(code) {
+    function minifyCSS(code, opts) {
         try {
             if (typeof csso === 'undefined') throw new Error('csso library not loaded. Please refresh the page.');
-            var opts = getOptions();
             // "Keep license comments" applies to both languages: csso keeps /*! ... */ comments, Terser 'some'
             // keeps /*! ... */, @license and @preserve comments.
             var result = csso.minify(code, { restructure: opts.restructure, comments: opts.comments ? 'exclamation' : false });
@@ -62,10 +63,9 @@
         } catch (e) { return { success: false, error: e.message }; }
     }
 
-    async function minifyJS(code) {
+    async function minifyJS(code, opts) {
         try {
             if (typeof Terser === 'undefined') throw new Error('Terser library not loaded. Please refresh the page.');
-            var opts = getOptions();
             var result = await Terser.minify(code, {
                 compress: opts.compress ? { dead_code: true, drop_console: false } : false,
                 mangle: opts.mangle,
@@ -76,9 +76,9 @@
         } catch (e) { return { success: false, error: e.message }; }
     }
 
-    async function minifyContent(content, type) {
-        if (type === 'css') return minifyCSS(content);
-        if (type === 'js') return await minifyJS(content);
+    async function minifyContent(content, type, opts) {
+        if (type === 'css') return minifyCSS(content, opts);
+        if (type === 'js') return await minifyJS(content, opts);
         return { success: false, error: 'Unsupported file type.' };
     }
 
@@ -101,6 +101,7 @@
         else hideError(fileError);
         if (validFiles.length === 0) return;
 
+        const opts = getOptions();
         processing.classList.add('visible');
         results.classList.remove('visible');
 
@@ -118,7 +119,7 @@
                     });
                     continue;
                 }
-                const result = await minifyContent(content, ext);
+                const result = await minifyContent(content, ext, opts);
                 if (result.success) {
                     minifiedFiles.push({
                         name: file.name, outName: uniqueOutName(minName(file.name)), type: ext, original: content, minified: result.code,
@@ -239,17 +240,25 @@
     };
 
     window.minifyPaste = async function () {
+        var run = ++pasteRun;
+        var type = currentPasteType;
         var inputVal = pasteInput.value.trim();
         hideError(pasteError);
+        pasteResult = null;
         pasteOutput.value = '';
         if (!inputVal) { showError(pasteError, 'Please paste some code first.'); return; }
-        var result = await minifyContent(inputVal, currentPasteType);
-        if (result.success) pasteOutput.value = result.code;
-        else showError(pasteError, 'Minification error: ' + result.error);
+        var result = await minifyContent(inputVal, type, getOptions());
+        if (run !== pasteRun) return;
+        if (result.success) {
+            pasteResult = { type: type, code: result.code };
+            pasteOutput.value = result.code;
+        } else {
+            showError(pasteError, 'Minification error: ' + result.error);
+        }
     };
 
     window.copyOutput = function () {
-        var text = pasteOutput.value;
+        var text = pasteResult && pasteResult.code;
         if (!text) return;
         navigator.clipboard.writeText(text).then(function () {
             var btn = document.querySelector('.mn-paste-actions button:nth-child(2)');
@@ -260,14 +269,20 @@
     };
 
     window.downloadPasteOutput = function () {
-        var text = pasteOutput.value;
+        var text = pasteResult && pasteResult.code;
         if (!text) return;
-        var ext = currentPasteType === 'css' ? '.css' : '.js';
+        var ext = pasteResult.type === 'css' ? '.css' : '.js';
         triggerDownload('minified' + ext, text);
     };
 
     window.switchPasteType = function (type) {
-        currentPasteType = type;
+        if (type !== currentPasteType) {
+            currentPasteType = type;
+            pasteRun++;
+            pasteResult = null;
+            pasteOutput.value = '';
+            hideError(pasteError);
+        }
         document.querySelectorAll('.mn-paste-type-btn').forEach(function (btn) {
             var on = btn.getAttribute('data-type') === type;
             btn.classList.toggle('active', on);

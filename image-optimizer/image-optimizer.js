@@ -97,8 +97,8 @@
 
     function computeResizedDimensions(origW, origH, maxW, maxH) {
         var w = origW, h = origH;
-        if (maxW > 0 && w > maxW) { h = Math.round(h * (maxW / w)); w = maxW; }
-        if (maxH > 0 && h > maxH) { w = Math.round(w * (maxH / h)); h = maxH; }
+        if (maxW > 0 && w > maxW) { h = Math.max(1, Math.round(h * (maxW / w))); w = maxW; }
+        if (maxH > 0 && h > maxH) { w = Math.max(1, Math.round(w * (maxH / h))); h = maxH; }
         return { width: w, height: h };
     }
 
